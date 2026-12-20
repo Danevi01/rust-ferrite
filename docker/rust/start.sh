@@ -59,7 +59,7 @@ state_get() { [ -f "$STATE/$1" ] && cat "$STATE/$1" || true; }
 state_set() { printf '%s' "$2" > "$STATE/$1"; }
 
 detect_engine() {
-    if [ -f bin/Assembly-CSharp.dll ] || [ -d bin/linux-x64 ]; then
+    if [ -f bin/Assembly-CSharp.dll ] || [ -f bin/Ferrite.Engine.dll ] || [ -d bin/linux-x64 ]; then
         echo ferrite
     elif [ -d RustDedicated_Data ]; then
         echo unity
@@ -78,7 +78,8 @@ clean_engine_files() {
     warn "Steam-Branch gewechselt – entferne alte Engine-Dateien (Spielstände, Plugins und Configs bleiben)."
     rm -rf RustDedicated RustDedicated_Data RustCarbonDedicated bin UnityPlayer.so \
            steamapps/appmanifest_${APPID}.acf steamapps/downloading \
-           carbon/managed carbon/ferrite carbon/native carbon/tools oxide/.oxide
+           carbon/managed carbon/ferrite carbon/native carbon/tools oxide/.oxide \
+           preload/Carbon.Ferrite.dll local/preload carbon.sh
     find . -maxdepth 1 -type f -name '*.so' -delete
     rm -f "$STATE/fw_hash" "$STATE/fw_name" "$STATE/fw_build"
 }
@@ -160,7 +161,8 @@ archive_ok() {
     list="$(archive_list "$url" "$file")" || return 1
     [ -z "$list" ] && return 1
     case "${FRAMEWORK}:${engine}" in
-        carbon:ferrite) grep -qE '(^|/)RustCarbonDedicated$' <<<"$list" ;;
+        # alte Ferrite-Builds: eigener Launcher; neuere: preload/Carbon.Ferrite.dll + RustDedicated
+        carbon:ferrite) grep -qE '(^|/)RustCarbonDedicated$|(^|/)preload/Carbon\.Ferrite\.dll$' <<<"$list" ;;
         oxide:ferrite)  grep -qE 'Oxide\.Rust\.Bootstrap\.dll$' <<<"$list" ;;
         carbon:unity)   grep -qE '^(\./)?carbon/' <<<"$list" && ! grep -qE '(^|/)RustCarbonDedicated$' <<<"$list" ;;
         oxide:unity)    grep -qE 'RustDedicated_Data/Managed/Oxide' <<<"$list" ;;
@@ -208,6 +210,11 @@ install_framework() {
     fi
 
     log "Installiere ${FRAMEWORK} für ${engine} aus ${got}"
+    # Launcher eines älteren Carbon-Builds entfernen, wenn das neue Paket keinen mehr hat
+    if [ "${FRAMEWORK}:${engine}" = "carbon:ferrite" ] \
+       && ! grep -qE '(^|/)RustCarbonDedicated$' <<<"$(archive_list "$got" "$tmp")"; then
+        rm -f RustCarbonDedicated
+    fi
     case "$got" in
         *.zip) unzip -o -q "$tmp" -d . ;;
         *)     tar -xzf "$tmp" -C . ;;
@@ -240,6 +247,8 @@ if [ "$PREV_FW" = "oxide" ] && [ "$FRAMEWORK" != "oxide" ]; then
     rm -f "$STATE/fw_hash" "$STATE/fw_name"
 fi
 [ "$FRAMEWORK" = "vanilla" ] && rm -f "$STATE/fw_hash" "$STATE/fw_name" "$STATE/fw_build"
+# Ohne Carbon darf dessen Preload-Datei nicht mitgeladen werden
+[ "$FRAMEWORK" != "carbon" ] && rm -f preload/Carbon.Ferrite.dll RustCarbonDedicated
 
 # --------------------------------------------------------------------------- #
 #  3) Rust installieren / aktualisieren
@@ -311,7 +320,8 @@ fi
 # --------------------------------------------------------------------------- #
 if [ "$ENGINE" = "ferrite" ]; then
     export LD_LIBRARY_PATH="$PWD/bin:$PWD${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-    if [ "$FRAMEWORK" = "carbon" ]; then EXE=./RustCarbonDedicated; else EXE=./RustDedicated; fi
+    # Carbon mit eigenem Launcher (ältere Builds) oder über preload/ mit RustDedicated
+    if [ "$FRAMEWORK" = "carbon" ] && [ -f RustCarbonDedicated ]; then EXE=./RustCarbonDedicated; else EXE=./RustDedicated; fi
 else
     export LD_LIBRARY_PATH="$PWD:$PWD/RustDedicated_Data/Plugins/x86_64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
     EXE=./RustDedicated
