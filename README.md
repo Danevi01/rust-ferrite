@@ -37,14 +37,16 @@ Benennt Carbon oder Oxide ihre Releases um, lässt sich das pro Server über **C
 
 ## Einrichtung
 
-### 1. Image bauen (einmalig)
+### 1. Image
 
-Repo auf GitHub anlegen (z. B. `Danevi01/rust-ferrite`) und alles hochladen.
-Der Workflow `.github/workflows/image.yml` baut das Image und legt es unter
-`ghcr.io/danevi01/rust-ferrite:latest` ab (danach jeden Montag neu).
+Der Workflow `.github/workflows/image.yml` baut das Image bei jeder Änderung an `docker/` und jeden
+Montag neu und legt es unter `ghcr.io/danevi01/rust-ferrite:latest` ab.
 
-Danach auf GitHub unter **Packages → rust-ferrite → Package settings** die Sichtbarkeit auf
+Einmalig: auf GitHub unter **Packages → rust-ferrite → Package settings** die Sichtbarkeit auf
 **Public** stellen, damit Wings es ohne Zugangsdaten laden kann.
+
+Das Egg lässt sich direkt von hier importieren:
+`https://raw.githubusercontent.com/Danevi01/rust-ferrite/main/egg-rust-ferrite.json`
 
 ### 2. Egg importieren
 
