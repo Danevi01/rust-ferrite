@@ -10,7 +10,7 @@
     "description": "Rust Dedicated Server auf Facepunchs neuer Engine (Ferrite, .NET 11). Kanal live oder branch, Vanilla/Oxide/Carbon, Engine wird automatisch erkannt.",
     "features": null,
     "docker_images": {
-        "Rust Ferrite (Debian 13)": "ghcr.io/danevi01/rust-ferrite:latest"
+        "Rust Ferrite Debian 13": "ghcr.io/danevi01/rust-ferrite:latest"
     },
     "file_denylist": [],
     "startup": "node /opt/rust/console.js",
