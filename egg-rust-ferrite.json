@@ -1,0 +1,312 @@
+{
+    "_comment": "Rust Ferrite Egg – live und branch auf der neuen Facepunch-Engine",
+    "meta": {
+        "version": "PTDL_v2",
+        "update_url": "https://raw.githubusercontent.com/Danevi01/rust-ferrite/main/egg-rust-ferrite.json"
+    },
+    "exported_at": "2026-12-20T19:00:00+01:00",
+    "name": "Rust (Ferrite – neue Engine)",
+    "author": "danevi01@users.noreply.github.com",
+    "description": "Rust Dedicated Server auf Facepunchs neuer Engine (Ferrite, .NET 11). Kanal live oder branch, Vanilla/Oxide/Carbon, Engine wird automatisch erkannt.",
+    "features": null,
+    "docker_images": {
+        "Rust Ferrite (Debian 13)": "ghcr.io/danevi01/rust-ferrite:latest"
+    },
+    "file_denylist": [],
+    "startup": "node /opt/rust/console.js",
+    "config": {
+        "files": "{}",
+        "startup": "{\"done\": \"Server startup complete\"}",
+        "logs": "{}",
+        "stop": "quit"
+    },
+    "scripts": {
+        "installation": {
+            "script": "#!/bin/bash\n# =============================================================================\n#  Rust Ferrite Egg – Installation (läuft einmalig im Installer-Container)\n#  Lädt SteamCMD und Rust für den gewählten Kanal. Framework (Oxide/Carbon)\n#  wird beim ersten Start installiert.\n# =============================================================================\nset -uo pipefail\n\napt-get update -qq\napt-get install -y -qq --no-install-recommends curl ca-certificates tar lib32gcc-s1 >/dev/null\n\nmkdir -p /mnt/server\ncd /mnt/server || exit 1\nexport HOME=/mnt/server\n\nAPPID=258550\nCHANNEL=\"${RUST_CHANNEL:-live}\"\ncase \"$CHANNEL\" in\n    branch) BRANCH=\"${BRANCH_BRANCH:-new-engine-staging}\" ;;\n    *)      BRANCH=\"${LIVE_BRANCH:-new-engine}\" ;;\nesac\n[ -z \"$BRANCH\" ] && BRANCH=\"public\"\necho \"[Install] Kanal ${CHANNEL} → Steam-Branch ${BRANCH}\"\n\nmkdir -p .rustegg logs\n\n# Bei einer Neuinstallation auf anderem Branch alte Engine-Dateien entfernen\nPREV=\"$(cat .rustegg/branch 2>/dev/null || true)\"\nif [ -n \"$PREV\" ] && [ \"$PREV\" != \"$BRANCH\" ]; then\n    echo \"[Install] Branch-Wechsel ${PREV} → ${BRANCH}: entferne alte Engine-Dateien\"\n    rm -rf RustDedicated RustDedicated_Data RustCarbonDedicated bin UnityPlayer.so \\\n           steamapps/appmanifest_${APPID}.acf carbon/managed carbon/ferrite carbon/native carbon/tools oxide/.oxide\n    find . -maxdepth 1 -type f -name '*.so' -delete\n    rm -f .rustegg/fw_hash .rustegg/fw_name .rustegg/fw_build\nfi\n\nif [ ! -x steamcmd/steamcmd.sh ]; then\n    mkdir -p steamcmd\n    curl -fsSL https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz | tar -xz -C steamcmd\nfi\n\nARGS=(+force_install_dir /mnt/server +login anonymous +app_update \"$APPID\")\n[ \"$BRANCH\" != \"public\" ] && ARGS+=(-beta \"$BRANCH\")\nARGS+=(validate +quit)\n\nOK=0\nfor attempt in 1 2 3 4; do\n    echo \"[Install] SteamCMD Versuch ${attempt}/4\"\n    ./steamcmd/steamcmd.sh \"${ARGS[@]}\" 2>&1 | tee /tmp/steam.log\n    if grep -q \"Success! App '${APPID}'\" /tmp/steam.log; then\n        OK=1; break\n    fi\n    sleep 3\ndone\n\nif [ \"$OK\" != \"1\" ]; then\n    echo \"[Install] FEHLER: Rust konnte nicht geladen werden (Branch '${BRANCH}' prüfen).\"\n    tail -n 30 /tmp/steam.log\n    exit 1\nfi\n\nmkdir -p .steam/sdk32 .steam/sdk64\ncp -f steamcmd/linux32/steamclient.so .steam/sdk32/ 2>/dev/null || true\ncp -f steamcmd/linux64/steamclient.so .steam/sdk64/ 2>/dev/null || true\n\nprintf '%s' \"$BRANCH\" > .rustegg/branch\n\nif [ -f bin/Assembly-CSharp.dll ] || [ -d bin/linux-x64 ]; then\n    echo \"[Install] Fertig – neue Engine (Ferrite) erkannt.\"\nelif [ -d RustDedicated_Data ]; then\n    echo \"[Install] Fertig – Unity-Version erkannt.\"\nelse\n    echo \"[Install] Warnung: Engine nicht erkannt.\"\nfi\n",
+            "container": "ghcr.io/ptero-eggs/installers:debian",
+            "entrypoint": "bash"
+        }
+    },
+    "variables": [
+        {
+            "name": "Kanal",
+            "description": "live = Live-Version, branch = Test-Branch. Welcher Steam-Branch dahinter steckt, steht in den zwei Variablen darunter.",
+            "env_variable": "RUST_CHANNEL",
+            "default_value": "live",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|in:live,branch",
+            "field_type": "text"
+        },
+        {
+            "name": "Steam-Branch für live",
+            "description": "Steam-Branch des Kanals live. Heute: new-engine. Wenn Facepunch die neue Engine auf den normalen Live-Zweig bringt: public eintragen.",
+            "env_variable": "LIVE_BRANCH",
+            "default_value": "new-engine",
+            "user_viewable": true,
+            "user_editable": false,
+            "rules": "required|string|max:64",
+            "field_type": "text"
+        },
+        {
+            "name": "Steam-Branch für branch",
+            "description": "Steam-Branch des Kanals branch. Heute: new-engine-staging. Später z. B. staging.",
+            "env_variable": "BRANCH_BRANCH",
+            "default_value": "new-engine-staging",
+            "user_viewable": true,
+            "user_editable": false,
+            "rules": "required|string|max:64",
+            "field_type": "text"
+        },
+        {
+            "name": "Modding-Framework",
+            "description": "vanilla, oxide oder carbon. Das passende Paket für die erkannte Engine wird automatisch geladen.",
+            "env_variable": "FRAMEWORK",
+            "default_value": "carbon",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|in:vanilla,oxide,carbon",
+            "field_type": "text"
+        },
+        {
+            "name": "Framework Update",
+            "description": "1 = bei jedem Start auf neue Oxide-/Carbon-Version prüfen.",
+            "env_variable": "FRAMEWORK_UPDATE",
+            "default_value": "1",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|boolean",
+            "field_type": "text"
+        },
+        {
+            "name": "Carbon-Tag (optional)",
+            "description": "Leer = automatisch (live: ferrite_new_engine_build, branch: rustbeta_staging_ferrite_build). Sonst GitHub-Release-Tag von Carbon.",
+            "env_variable": "CARBON_TAG",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string|max:64",
+            "field_type": "text"
+        },
+        {
+            "name": "Oxide-URL (optional)",
+            "description": "Leer = automatisch. Sonst direkte URL zu einem Oxide.Rust-linux.zip.",
+            "env_variable": "OXIDE_URL",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|url|max:255",
+            "field_type": "text"
+        },
+        {
+            "name": "Auto Update",
+            "description": "1 = Rust bei jedem Start aktualisieren.",
+            "env_variable": "AUTO_UPDATE",
+            "default_value": "1",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|boolean",
+            "field_type": "text"
+        },
+        {
+            "name": "Spieldateien prüfen",
+            "description": "1 = SteamCMD prüft bei jedem Start alle Dateien (langsamer).",
+            "env_variable": "VALIDATE",
+            "default_value": "0",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|boolean",
+            "field_type": "text"
+        },
+        {
+            "name": "Servername",
+            "description": "Name in der Serverliste.",
+            "env_variable": "HOSTNAME",
+            "default_value": "Mein Rust Server",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|max:120",
+            "field_type": "text"
+        },
+        {
+            "name": "Beschreibung",
+            "description": "Serverbeschreibung (\\n für Zeilenumbruch).",
+            "env_variable": "DESCRIPTION",
+            "default_value": "Rust auf der neuen Engine",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string|max:1000",
+            "field_type": "text"
+        },
+        {
+            "name": "Server-URL",
+            "description": "Webseite des Servers.",
+            "env_variable": "SERVER_URL",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|url",
+            "field_type": "text"
+        },
+        {
+            "name": "Banner-Bild",
+            "description": "Header-Bild (512x256).",
+            "env_variable": "SERVER_IMG",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|url",
+            "field_type": "text"
+        },
+        {
+            "name": "Logo",
+            "description": "Server-Logo (256x256).",
+            "env_variable": "SERVER_LOGO",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|url",
+            "field_type": "text"
+        },
+        {
+            "name": "Max. Spieler",
+            "description": "Höchstzahl gleichzeitiger Spieler.",
+            "env_variable": "MAX_PLAYERS",
+            "default_value": "50",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|integer|min:1|max:32767",
+            "field_type": "text"
+        },
+        {
+            "name": "Karte",
+            "description": "Procedural Map, Barren, HapisIsland, CraggyIsland …",
+            "env_variable": "LEVEL",
+            "default_value": "Procedural Map",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|max:40",
+            "field_type": "text"
+        },
+        {
+            "name": "Kartengröße",
+            "description": "1000 bis 6000.",
+            "env_variable": "WORLD_SIZE",
+            "default_value": "3500",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|integer|min:1000|max:6000",
+            "field_type": "text"
+        },
+        {
+            "name": "Seed",
+            "description": "Seed der Karte.",
+            "env_variable": "WORLD_SEED",
+            "default_value": "12345",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|integer|min:0|max:2147483647",
+            "field_type": "text"
+        },
+        {
+            "name": "Eigene Karte (URL)",
+            "description": "Direkte URL zu einer .map-Datei. Ersetzt Karte, Größe und Seed.",
+            "env_variable": "MAP_URL",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|url",
+            "field_type": "text"
+        },
+        {
+            "name": "Server-Tags",
+            "description": "Komma-getrennt, z. B. weekly,vanilla,eu.",
+            "env_variable": "SERVER_TAGS",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string|max:128",
+            "field_type": "text"
+        },
+        {
+            "name": "Speicherintervall",
+            "description": "Sekunden zwischen Speicherungen.",
+            "env_variable": "SAVEINTERVAL",
+            "default_value": "300",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|integer|min:60",
+            "field_type": "text"
+        },
+        {
+            "name": "Query-Port",
+            "description": "Query-Port (Serverliste).",
+            "env_variable": "QUERY_PORT",
+            "default_value": "28017",
+            "user_viewable": true,
+            "user_editable": false,
+            "rules": "required|integer|between:1,65535",
+            "field_type": "text"
+        },
+        {
+            "name": "RCON-Port",
+            "description": "WebRCON-Port. Wird auch für die Panel-Konsole genutzt.",
+            "env_variable": "RCON_PORT",
+            "default_value": "28016",
+            "user_viewable": true,
+            "user_editable": false,
+            "rules": "required|integer|between:1,65535",
+            "field_type": "text"
+        },
+        {
+            "name": "RCON-Passwort",
+            "description": "Langes Passwort aus Buchstaben, Zahlen, . _ -",
+            "env_variable": "RCON_PASS",
+            "default_value": "BitteAendern_123",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|regex:/^[A-Za-z0-9._-]{8,64}$/",
+            "field_type": "text"
+        },
+        {
+            "name": "Rust+ App-Port",
+            "description": "Port für die Rust+-App, -1 = aus.",
+            "env_variable": "APP_PORT",
+            "default_value": "28082",
+            "user_viewable": true,
+            "user_editable": false,
+            "rules": "required|integer|between:-1,65535",
+            "field_type": "text"
+        },
+        {
+            "name": "Log-Datei",
+            "description": "Log-Datei relativ zum Serverordner.",
+            "env_variable": "LOG_FILE",
+            "default_value": "logs/server.log",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|max:128",
+            "field_type": "text"
+        },
+        {
+            "name": "Zusätzliche Parameter",
+            "description": "Weitere Startparameter, z. B. +server.pve true",
+            "env_variable": "ADDITIONAL_ARGS",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string|max:1000",
+            "field_type": "text"
+        },
+        {
+            "name": "Debug",
+            "description": "1 = zusätzliche Ausgaben des Eggs.",
+            "env_variable": "EGG_DEBUG",
+            "default_value": "0",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|boolean",
+            "field_type": "text"
+        }
+    ]
+}
